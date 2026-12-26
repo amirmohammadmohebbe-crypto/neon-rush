@@ -1,0 +1,550 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON RUSH - Ultimate Racing</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;overflow:hidden;background:#030713;
+ color:white;font-family:Tahoma,sans-serif;
+}
+canvas{display:block}
+#hud{
+ position:fixed;top:12px;left:0;right:0;
+ display:flex;justify-content:space-between;
+ padding:10px 15px;pointer-events:none;
+ z-index:2;gap:8px;
+}
+.panel{
+ background:#07172cdd;border:1px solid #00dcff88;
+ border-radius:12px;padding:10px 14px;
+ box-shadow:0 0 15px #00dfff22;
+ text-align:center;
+}
+.brand{font-size:20px;color:#00eaff;font-weight:bold}
+.stats{display:flex;gap:7px}
+small{color:#9bbbd8;font-size:11px}
+.value{font-size:20px;font-weight:bold;display:block;margin-top:5px}
+#nitroBar{
+ position:fixed;top:100px;left:50%;
+ transform:translateX(-50%);
+ width:180px;height:9px;border-radius:20px;
+ background:#26364b;overflow:hidden;z-index:3;
+}
+#nitroFill{height:100%;width:100%;background:#00eaff;box-shadow:0 0 15px #00eaff}
+.overlay{
+ position:fixed;inset:0;display:flex;
+ align-items:center;justify-content:center;
+ background:#020817d9;z-index:10;padding:15px;
+}
+.box{
+ width:min(460px,95%);padding:28px 20px;
+ text-align:center;border:1px solid #00eaff;
+ border-radius:22px;background:#0a1730;
+ box-shadow:0 0 45px #00cfff33;
+}
+h1{color:#00eaff;font-size:36px;text-shadow:0 0 20px #00eaff}
+button{
+ border:0;border-radius:12px;padding:13px 25px;
+ background:linear-gradient(90deg,#00eaff,#8455ff);
+ color:#06101e;font-size:17px;font-weight:bold;
+ cursor:pointer;
+}
+button:active{transform:scale(.95)}
+#mobile{
+ position:fixed;bottom:20px;left:0;right:0;
+ display:flex;justify-content:space-between;
+ padding:10px 20px;z-index:5;pointer-events:none;
+}
+#mobile button{
+ pointer-events:auto;background:#061b35dd;
+ color:white;border:1px solid #00eaff;
+ font-size:25px;padding:13px 22px;
+}
+#nitroBtn{background:#ff2877!important;border:1px solid #ff8bb5!important}
+@media(min-width:850px){#mobile{display:none}}
+</style>
+</head>
+<body>
+
+<div id="hud">
+ <div class="panel">
+  <div class="brand">NEON RUSH</div>
+  <small>ULTIMATE RACING</small>
+ </div>
+ <div class="stats">
+  <div class="panel">
+   <small>سرعت</small>
+   <span class="value" id="speed">35</span>
+  </div>
+  <div class="panel">
+   <small>امتیاز</small>
+   <span class="value" id="score">0</span>
+  </div>
+  <div class="panel">
+   <small>مسافت</small>
+   <span class="value" id="distance">0</span>
+  </div>
+ </div>
+</div>
+
+<div id="nitroBar"><div id="nitroFill"></div></div>
+
+<div id="menu" class="overlay">
+ <div class="box">
+  <h1>NEON RUSH</h1>
+  <h2>مسابقه بی‌نهایت 🚘</h2>
+  <p>تا می‌توانی رانندگی کن، سکه جمع کن و رکورد بزن!</p>
+  <p>هرچه جلوتر بروی، سرعت بیشتر می‌شود!</p>
+  <button onclick="startGame()">شروع مسابقه 🚀</button>
+  <p><small>حرکت: ← → | نیترو: Space | ترمز: ↓</small></p>
+ </div>
+</div>
+
+<div id="mobile">
+ <button id="left">◀</button>
+ <button id="nitroBtn">⚡</button>
+ <button id="right">▶</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+if(!window.THREE){
+ document.body.innerHTML="برای اجرای بازی اینترنت را روشن کن و صفحه را دوباره بارگذاری کن.";
+ throw new Error("Three.js not loaded");
+}
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x030713);
+scene.fog=new THREE.Fog(0x030713,30,160);
+
+const camera=new THREE.PerspectiveCamera(
+ 65,innerWidth/innerHeight,.1,300
+);
+camera.position.set(0,7,14);
+camera.lookAt(0,0,-8);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+// نورپردازی
+scene.add(new THREE.HemisphereLight(0x9bdcff,0x151020,1.8));
+
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-8,18,8);
+sun.castShadow=true;
+scene.add(sun);
+
+const neonLight=new THREE.PointLight(0x00dfff,3,60);
+neonLight.position.set(-7,6,-15);
+scene.add(neonLight);
+
+const pinkLight=new THREE.PointLight(0xff168d,3,60);
+pinkLight.position.set(8,5,-25);
+scene.add(pinkLight);
+
+function mat(color,em=0,metal=.3){
+ return new THREE.MeshStandardMaterial({
+  color:color,emissive:em,
+  metalness:metal,roughness:.35
+ });
+}
+
+// زمین و جاده
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(300,500),
+ mat(0x080d1b)
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.set(0,-.2,-180);
+scene.add(ground);
+
+const road=new THREE.Mesh(
+ new THREE.PlaneGeometry(14,450),
+ mat(0x171d2d)
+);
+road.rotation.x=-Math.PI/2;
+road.position.set(0,0,-200);
+scene.add(road);
+
+// دیواره‌های نئونی
+for(const x of [-7,7]){
+ const rail=new THREE.Mesh(
+  new THREE.BoxGeometry(.14,.2,450),
+  mat(0x00eaff,0x00bfff)
+ );
+ rail.position.set(x,.12,-200);
+ scene.add(rail);
+}
+
+// خطوط جاده
+let lines=[];
+for(let z=-420;z<20;z+=12){
+ for(let x of [-2.3,2.3]){
+  const l=new THREE.Mesh(
+   new THREE.BoxGeometry(.13,.04,5),
+   mat(0x9af5ff,0x00cfff)
+  );
+  l.position.set(x,.04,z);
+  scene.add(l);
+  lines.push(l);
+ }
+}
+
+// ساختمان‌ها
+let buildings=[];
+for(let side of [-1,1]){
+ for(let i=0;i<55;i++){
+  const h=7+Math.random()*25;
+  const w=3+Math.random()*3;
+  const g=new THREE.Group();
+
+  const body=new THREE.Mesh(
+   new THREE.BoxGeometry(w,h,5),
+   mat(0x172b4c)
+  );
+  body.position.y=h/2;
+  g.add(body);
+
+  const strip=new THREE.Mesh(
+   new THREE.BoxGeometry(w+.05,.12,5.1),
+   mat(i%2?0x00dfff:0xff278d,
+       i%2?0x00aaff:0x9b0750)
+  );
+  strip.position.y=h*.7;
+  g.add(strip);
+
+  for(let j=1;j<Math.floor(h/2);j++){
+   const win=new THREE.Mesh(
+    new THREE.BoxGeometry(.12,.55,.08),
+    mat(0x55ccff,0x167bff)
+   );
+   win.position.set(0,j*1.6,2.55);
+   g.add(win);
+  }
+
+  g.position.set(side*(10+Math.random()*13),0,-i*9);
+  scene.add(g);
+  buildings.push(g);
+ }
+}
+
+// ساخت ماشین
+function createCar(color){
+ const car=new THREE.Group();
+
+ const body=new THREE.Mesh(
+  new THREE.BoxGeometry(1.7,.58,3.2),
+  mat(color,color,.75)
+ );
+ body.position.y=.72;
+ body.castShadow=true;
+ car.add(body);
+
+ const cabin=new THREE.Mesh(
+  new THREE.BoxGeometry(1.2,.7,1.45),
+  mat(0x123958,0x003366,.8)
+ );
+ cabin.position.set(0,1.3,.15);
+ car.add(cabin);
+
+ const glass=new THREE.Mesh(
+  new THREE.BoxGeometry(1.05,.05,1.2),
+  mat(0x62dfff,0x126b99)
+ );
+ glass.position.set(0,1.67,.15);
+ car.add(glass);
+
+ for(const x of [-.9,.9]){
+  for(const z of [-1,1]){
+   const wheel=new THREE.Mesh(
+    new THREE.CylinderGeometry(.34,.34,.23,20),
+    mat(0x080a12)
+   );
+   wheel.rotation.z=Math.PI/2;
+   wheel.position.set(x,.4,z);
+   car.add(wheel);
+
+   const hub=new THREE.Mesh(
+    new THREE.CylinderGeometry(.14,.14,.25,16),
+    mat(0x77eaff,0x00bfff)
+   );
+   hub.rotation.z=Math.PI/2;
+   hub.position.set(x,.4,z);
+   car.add(hub);
+  }
+ }
+
+ const tail=new THREE.Mesh(
+  new THREE.BoxGeometry(1.3,.13,.08),
+  mat(0xff174f,0xff003c)
+ );
+ tail.position.set(0,.85,1.65);
+ car.add(tail);
+
+ const glow=new THREE.PointLight(color,2,8);
+ glow.position.set(0,.5,1.8);
+ car.add(glow);
+
+ return car;
+}
+
+// ماشین اصلی
+const player=createCar(0x00dfff);
+player.position.set(0,0,5);
+scene.add(player);
+
+let enemies=[];
+let coins=[];
+
+function spawnEnemy(){
+ const e=createCar(Math.random()>.5?0xff287f:0xffa629);
+ e.position.set([-4.4,0,4.4][Math.floor(Math.random()*3)],0,-170);
+ scene.add(e);
+ enemies.push(e);
+}
+
+function spawnCoin(){
+ const coin=new THREE.Group();
+
+ const ring=new THREE.Mesh(
+  new THREE.TorusGeometry(.55,.13,12,24),
+  mat(0xffd52a,0xffa500)
+ );
+ ring.rotation.x=Math.PI/2;
+ coin.add(ring);
+
+ const light=new THREE.PointLight(0xffcc00,1.5,5);
+ coin.add(light);
+
+ coin.position.set([-4.3,-2.1,0,2.1,4.3][Math.floor(Math.random()*5)],1.2,-160);
+ scene.add(coin);
+ coins.push(coin);
+}
+
+// متغیرهای بازی
+let score=0;
+let distance=0;
+let speed=35;
+let nitro=100;
+let running=false;
+let playerX=0;
+let spawnTimer=0;
+let coinTimer=0;
+
+const keys={
+ left:false,right:false,brake:false,nitro:false
+};
+
+const $=id=>document.getElementById(id);
+const fa=n=>Math.floor(n).toLocaleString("fa-IR");
+
+function startGame(){
+ enemies.forEach(e=>scene.remove(e));
+ coins.forEach(c=>scene.remove(c));
+ enemies=[];
+ coins=[];
+
+ score=0;
+ distance=0;
+ speed=35;
+ nitro=100;
+ playerX=0;
+ spawnTimer=0;
+ coinTimer=0;
+ player.position.x=0;
+
+ keys.left=keys.right=keys.brake=keys.nitro=false;
+
+ $("menu").style.display="none";
+ running=true;
+ last=performance.now();
+}
+
+function gameOver(){
+ running=false;
+ $("menu").style.display="flex";
+ $("menu").innerHTML=`
+ <div class="box">
+ <h1>💥 تصادف کردی!</h1>
+ <h2>امتیاز: ${fa(score)}</h2>
+ <h3>مسافت: ${fa(distance)} متر</h3>
+ <button onclick="startGame()">دوباره بازی کن 🔄</button>
+ </div>`;
+}
+
+// کنترل کیبورد
+document.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowDown"," "].includes(e.key))
+  e.preventDefault();
+
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")keys.left=true;
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")keys.right=true;
+ if(e.key==="ArrowDown"||e.key.toLowerCase()==="s")keys.brake=true;
+ if(e.code==="Space")keys.nitro=true;
+});
+
+document.addEventListener("keyup",e=>{
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")keys.left=false;
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")keys.right=false;
+ if(e.key==="ArrowDown"||e.key.toLowerCase()==="s")keys.brake=false;
+ if(e.code==="Space")keys.nitro=false;
+});
+
+// کنترل لمسی
+function hold(id,key){
+ const el=$(id);
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  keys[key]=true;
+ });
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+  el.addEventListener(ev,()=>keys[key]=false);
+ });
+}
+hold("left","left");
+hold("right","right");
+hold("nitroBtn","nitro");
+
+// حلقه بازی
+let last=performance.now();
+
+function animate(now){
+ requestAnimationFrame(animate);
+
+ const dt=Math.min((now-last)/1000,.04);
+ last=now;
+
+ if(running){
+
+  // افزایش سرعت بر اساس مسافت
+  const baseSpeed=Math.min(200,35+distance*.025);
+
+  if(keys.nitro&&nitro>0){
+   speed=baseSpeed+45;
+   nitro=Math.max(0,nitro-25*dt);
+  }else{
+   speed=baseSpeed;
+   nitro=Math.min(100,nitro+9*dt);
+  }
+
+  if(keys.brake)speed=Math.max(20,speed-40*dt);
+
+  // حرکت ماشین
+  if(keys.left)playerX-=dt*8;
+  if(keys.right)playerX+=dt*8;
+
+  playerX=THREE.MathUtils.clamp(playerX,-5,5);
+  player.position.x+=(playerX-player.position.x)*dt*9;
+
+  player.rotation.z=
+   (keys.left?.13:keys.right?-.13:0);
+
+  // افزایش مسافت
+  distance+=speed*dt;
+  score=Math.floor(distance/10);
+
+  $("score").textContent=fa(score);
+  $("distance").textContent=fa(distance);
+  $("speed").textContent=fa(speed);
+  $("nitroFill").style.width=nitro+"%";
+
+  // حرکت جاده و شهر
+  const movement=speed*dt;
+
+  lines.forEach(l=>{
+   l.position.z+=movement;
+   if(l.position.z>18)l.position.z-=432;
+  });
+
+  buildings.forEach(b=>{
+   b.position.z+=movement;
+   if(b.position.z>25)b.position.z-=495;
+  });
+
+  // ماشین‌های رقیب: هرچه سریع‌تر، بیشتر
+  spawnTimer+=dt;
+  const spawnDelay=Math.max(.48,1.5-distance/1800);
+
+  if(spawnTimer>spawnDelay){
+   spawnEnemy();
+   spawnTimer=0;
+  }
+
+  // سکه‌ها
+  coinTimer+=dt;
+  if(coinTimer>1.8){
+   spawnCoin();
+   coinTimer=0;
+  }
+
+  // حرکت و برخورد با دشمن‌ها
+  for(let i=enemies.length-1;i>=0;i--){
+   const e=enemies[i];
+   e.position.z+=movement;
+
+   if(Math.abs(e.position.z-player.position.z)<2.3&&
+      Math.abs(e.position.x-player.position.x)<1.55){
+    gameOver();
+    break;
+   }
+
+   if(e.position.z>18){
+    scene.remove(e);
+    enemies.splice(i,1);
+   }
+  }
+
+  // جمع‌آوری سکه‌ها
+  for(let i=coins.length-1;i>=0;i--){
+   const c=coins[i];
+   c.position.z+=movement;
+   c.rotation.y+=dt*3;
+
+   if(Math.abs(c.position.z-player.position.z)<2&&
+      Math.abs(c.position.x-player.position.x)<1.3){
+    score+=50;
+    nitro=Math.min(100,nitro+15);
+    scene.remove(c);
+    coins.splice(i,1);
+    continue;
+   }
+
+   if(c.position.z>18){
+    scene.remove(c);
+    coins.splice(i,1);
+   }
+  }
+
+  // دوربین پویا
+  camera.position.x+=(player.position.x*.22-camera.position.x)*dt*2;
+  camera.lookAt(player.position.x*.18,1,-7);
+
+  neonLight.position.z=-15+Math.sin(now*.001)*4;
+  pinkLight.position.z=-25+Math.cos(now*.001)*4;
+ }
+
+ renderer.render(scene,camera);
+}
+
+requestAnimationFrame(animate);
+
+// تغییر اندازه صفحه
+window.addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+});
+</script>
+</body>
+</html>
